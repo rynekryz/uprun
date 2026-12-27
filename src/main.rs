@@ -406,6 +406,40 @@ struct UpRunApp {
     card_height: f32,
 }
 
+#[cfg(windows)]
+fn fix_window_frame(window: &Window) {
+    use raw_window_handle::RawWindowHandle;
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMNCRP_DISABLED, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_NCRENDERING_POLICY,
+        DwmSetWindowAttribute,
+    };
+    let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return;
+    };
+    let hwnd = handle.hwnd.get() as windows_sys::Win32::Foundation::HWND;
+    let color = DWMWA_COLOR_NONE;
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            (&raw const color).cast(),
+            std::mem::size_of_val(&color) as u32,
+        );
+    }
+    let policy = DWMNCRP_DISABLED;
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_NCRENDERING_POLICY as u32,
+            (&raw const policy).cast(),
+            std::mem::size_of_val(&policy) as u32,
+        );
+    }
+}
+
 impl UpRunApp {
     fn new(
         window: &mut Window,
@@ -418,6 +452,8 @@ impl UpRunApp {
     ) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
+        #[cfg(windows)]
+        fix_window_frame(window);
         if open_rise > 0.0 {
             let outer = size(
                 px(CARD_WIDTH + SHADOW_MARGIN * 2.0),

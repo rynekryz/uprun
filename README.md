@@ -20,7 +20,8 @@
 ## Screenshots
 
 <div align="center">
-<img src="Screenshots/143345.png" width="376" alt="UpRun showing uptime, battery and palette"/>
+<img src="Screenshots/light.png" width="376" alt="UpRun in light theme showing uptime, battery, CPU and RAM"/>
+<img src="Screenshots/dark.png" width="376" alt="UpRun in dark theme showing uptime, battery, CPU and RAM"/>
 </div>
 
 ---
