@@ -29,8 +29,41 @@
 ## Screenshots
 
 <div align="center">
-<img src="Screenshots/light.png" width="49%" alt="UpRun in light theme showing uptime, battery, CPU and RAM"/>
-<img src="Screenshots/dark.png" width="49%" alt="UpRun in dark theme showing uptime, battery, CPU and RAM"/>
+<table width="100%">
+<tr>
+<td align="center" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/default-dark.svg"><img src="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/default-light.svg" width="100%" alt="UpRun palette: The Void"/></picture>
+</td>
+<td align="center" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/strawberry-dark.svg"><img src="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/strawberry-light.svg" width="100%" alt="UpRun palette: Strawberry Cupcake"/></picture>
+</td>
+<td align="center" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/tomato-dark.svg"><img src="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/tomato-light.svg" width="100%" alt="UpRun palette: Tomato Jelly"/></picture>
+</td>
+</tr>
+<tr>
+<td align="center" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/honey-dark.svg"><img src="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/honey-light.svg" width="100%" alt="UpRun palette: Honey Amber"/></picture>
+</td>
+<td align="center" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/mint-dark.svg"><img src="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/mint-light.svg" width="100%" alt="UpRun palette: Mint Breeze"/></picture>
+</td>
+<td align="center" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/android-dark.svg"><img src="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/android-light.svg" width="100%" alt="UpRun palette: Android Green"/></picture>
+</td>
+</tr>
+<tr>
+<td align="center" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/blueberry-dark.svg"><img src="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/blueberry-light.svg" width="100%" alt="UpRun palette: Blueberry Muffin"/></picture>
+</td>
+<td align="center" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/amethyst-dark.svg"><img src="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/amethyst-light.svg" width="100%" alt="UpRun palette: Amethyst Shard"/></picture>
+</td>
+<td align="center" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/coco-dark.svg"><img src="https://raw.githubusercontent.com/rynekryz/uprun/main/Screenshots/coco-light.svg" width="100%" alt="UpRun palette: Coco Cream"/></picture>
+</td>
+</tr>
+</table>
 </div>
 
 <div align="center">
