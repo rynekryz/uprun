@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, AppContext, Bounds, Context, FocusHandle, FontFeatures,
-    FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point,
+    FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels,
     QuitMode, Render, Styled, TaskExt, TitlebarOptions, Window, WindowBackgroundAppearance,
     WindowBounds, WindowControlArea, WindowKind, WindowOptions, div, point, px, size,
 };
@@ -33,8 +33,8 @@ const SCREEN_MARGIN: f32 = 20.0;
 const OPEN_RISE: f32 = 72.0;
 const ROLL_DURATION_MS: u64 = 320;
 const BASELINE_LIFT: f32 = 3.0;
-#[cfg(windows)]
 const OPEN_DURATION_MS: u64 = 460;
+const TRACK_OPACITY: f32 = 0.18;
 
 const ICON_BATTERY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4z"/></svg>"#;
 const ICON_CHARGING: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4zM11 20v-5.5H9L13 7v5.5h2L11 20z"/></svg>"#;
@@ -334,7 +334,12 @@ fn percent_text(value: Option<u8>) -> String {
         .unwrap_or_else(|| "--".to_string())
 }
 
-fn usage_metric(id: &'static str, label: &'static str, value: Option<u8>) -> gpui::Div {
+fn usage_metric(
+    id: &'static str,
+    label: &'static str,
+    value: Option<u8>,
+    primary: Hsla,
+) -> gpui::Div {
     let level = f32::from(value.unwrap_or(0)) / 100.0;
     div()
         .flex_1()
@@ -364,10 +369,12 @@ fn usage_metric(id: &'static str, label: &'static str, value: Option<u8>) -> gpu
                 .value(level)
                 .active_stroke(ProgressStroke {
                     width: Some(px(5.)),
+                    color: Some(primary),
                     ..Default::default()
                 })
                 .track_stroke(ProgressStroke {
                     width: Some(px(5.)),
+                    color: Some(primary.opacity(TRACK_OPACITY)),
                     ..Default::default()
                 })
                 .stop_size(px(0.)),
@@ -395,6 +402,8 @@ struct UpRunApp {
     sampler: SystemSampler,
     charging_since: Option<Instant>,
     ticks: u32,
+    open_rise: f32,
+    card_height: f32,
 }
 
 impl UpRunApp {
@@ -404,19 +413,24 @@ impl UpRunApp {
         preset: usize,
         appearance: Appearance,
         battery: Option<BatteryInfo>,
-        target_origin: Option<Point<Pixels>>,
+        open_rise: f32,
+        card_height: f32,
     ) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
-        #[cfg(windows)]
-        {
-            fix_window_frame(window);
-            if let Some(target) = target_origin {
-                slide_window_in(window, target, cx);
-            }
+        if open_rise > 0.0 {
+            let outer = size(
+                px(CARD_WIDTH + SHADOW_MARGIN * 2.0),
+                px(card_height + SHADOW_MARGIN * 2.0),
+            );
+            cx.spawn_in(window, async move |_this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(OPEN_DURATION_MS + 120))
+                    .await;
+                cx.update(|window, _| window.resize(outer)).ok();
+            })
+            .detach();
         }
-        #[cfg(not(windows))]
-        let _ = target_origin;
         let mut sampler = SystemSampler::new();
         let usage = sampler.sample();
         let charging_since = battery
@@ -454,6 +468,8 @@ impl UpRunApp {
             sampler,
             charging_since,
             ticks: 0,
+            open_rise,
+            card_height,
         }
     }
 
@@ -485,7 +501,7 @@ impl UpRunApp {
         cx.notify();
     }
 
-    fn render_usage(&self) -> Surface {
+    fn render_usage(&self, primary: Hsla) -> Surface {
         Surface::new(ColorRole::SurfaceContainerHigh)
             .shape(CornerShape::uniform(24.))
             .w_full()
@@ -506,16 +522,18 @@ impl UpRunApp {
                         "cpu-usage",
                         "CPU",
                         self.usage.cpu_percent,
+                        primary,
                     ))
                     .child(usage_metric(
                         "memory-usage",
                         "RAM",
                         self.usage.memory_percent,
+                        primary,
                     )),
             )
     }
 
-    fn render_battery(&self, battery: BatteryInfo) -> Surface {
+    fn render_battery(&self, battery: BatteryInfo, primary: Hsla) -> Surface {
         let charging = battery.state == BatteryState::Charging;
         let percent = battery.percent;
         let percent_text = percent
@@ -625,10 +643,12 @@ impl UpRunApp {
                     .value(level)
                     .active_stroke(ProgressStroke {
                         width: Some(px(6.)),
+                        color: Some(primary),
                         ..Default::default()
                     })
                     .track_stroke(ProgressStroke {
                         width: Some(px(6.)),
+                        color: Some(primary.opacity(TRACK_OPACITY)),
                         ..Default::default()
                     })
                     .gap(px(4.))
@@ -855,16 +875,35 @@ impl Render for UpRunApp {
                     .id("uprun-battery-drag")
                     .w_full()
                     .window_control_area(WindowControlArea::Drag)
-                    .child(self.render_battery(battery))
+                    .child(self.render_battery(battery, primary))
             }))
             .child(
                 div()
                     .id("uprun-system-drag")
                     .w_full()
                     .window_control_area(WindowControlArea::Drag)
-                    .child(self.render_usage()),
+                    .child(self.render_usage(primary)),
             )
             .child(palette);
+
+        let slide = div()
+            .relative()
+            .mt(px(SHADOW_MARGIN))
+            .w(px(CARD_WIDTH))
+            .h(px(self.card_height));
+        let slide = if self.open_rise > 0.0 {
+            let open_rise = self.open_rise;
+            let animation = Animation::new(Duration::from_millis(OPEN_DURATION_MS))
+                .with_easing(|progress| 1.0 - (1.0 - progress).powi(3));
+            slide
+                .with_animation("uprun-open", animation, move |slide, progress| {
+                    slide.top(px((1.0 - progress) * open_rise))
+                })
+                .child(card)
+                .into_any_element()
+        } else {
+            slide.child(card).into_any_element()
+        };
 
         div()
             .id("uprun-root")
@@ -877,118 +916,11 @@ impl Render for UpRunApp {
                 }
             }))
             .size_full()
-            .p(px(SHADOW_MARGIN))
             .flex()
-            .items_center()
             .justify_center()
-            .child(card)
+            .items_start()
+            .child(slide)
     }
-}
-
-#[cfg(windows)]
-fn window_hwnd(window: &Window) -> Option<windows_sys::Win32::Foundation::HWND> {
-    use raw_window_handle::RawWindowHandle;
-    let handle = raw_window_handle::HasWindowHandle::window_handle(window).ok()?;
-    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
-        return None;
-    };
-    Some(handle.hwnd.get() as windows_sys::Win32::Foundation::HWND)
-}
-
-#[cfg(windows)]
-fn fix_window_frame(window: &Window) {
-    use windows_sys::Win32::Graphics::Dwm::{
-        DWMNCRP_DISABLED, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_NCRENDERING_POLICY,
-        DwmSetWindowAttribute,
-    };
-    use windows_sys::Win32::System::SystemInformation::{GetVersionExW, OSVERSIONINFOW};
-    let Some(hwnd) = window_hwnd(window) else {
-        return;
-    };
-    let color = DWMWA_COLOR_NONE;
-    unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_BORDER_COLOR as u32,
-            (&raw const color).cast(),
-            std::mem::size_of_val(&color) as u32,
-        );
-    }
-    let mut version = OSVERSIONINFOW {
-        dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
-        ..Default::default()
-    };
-    let build = if unsafe { GetVersionExW(&mut version) } != 0 {
-        version.dwBuildNumber
-    } else {
-        0
-    };
-    if build < 22000 {
-        let policy = DWMNCRP_DISABLED;
-        unsafe {
-            DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_NCRENDERING_POLICY as u32,
-                (&raw const policy).cast(),
-                std::mem::size_of_val(&policy) as u32,
-            );
-        }
-    }
-}
-
-#[cfg(windows)]
-fn slide_window_in(window: &Window, target_origin: Point<Pixels>, cx: &mut Context<UpRunApp>) {
-    use windows_sys::Win32::Foundation::RECT;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowRect, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
-    };
-    let Some(hwnd) = window_hwnd(window) else {
-        return;
-    };
-    let mut rect = RECT::default();
-    if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
-        return;
-    }
-    let start_origin = window.bounds().origin;
-    let scale = window.scale_factor();
-    let target_x = rect.left
-        + ((target_origin.x - start_origin.x).as_f32() * scale).round() as i32;
-    let target_y = rect.top
-        + ((target_origin.y - start_origin.y).as_f32() * scale).round() as i32;
-    let start_x = rect.left;
-    let start_y = rect.top;
-    if target_x == start_x && target_y == start_y {
-        return;
-    }
-    let hwnd = hwnd as isize;
-    cx.spawn(async move |_this, cx| {
-        let started = Instant::now();
-        loop {
-            let progress =
-                (started.elapsed().as_secs_f32() * 1000.0 / OPEN_DURATION_MS as f32).min(1.0);
-            let eased = 1.0 - (1.0 - progress).powi(5);
-            let x = start_x + ((target_x - start_x) as f32 * eased).round() as i32;
-            let y = start_y + ((target_y - start_y) as f32 * eased).round() as i32;
-            unsafe {
-                SetWindowPos(
-                    hwnd as windows_sys::Win32::Foundation::HWND,
-                    std::ptr::null_mut(),
-                    x,
-                    y,
-                    0,
-                    0,
-                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
-                );
-            }
-            if progress >= 1.0 {
-                break;
-            }
-            cx.background_executor()
-                .timer(Duration::from_millis(16))
-                .await;
-        }
-    })
-    .detach();
 }
 
 fn main() {
@@ -1017,23 +949,20 @@ fn main() {
             } else {
                 0.0
             };
-            let (window_bounds, target_origin) = match cx.primary_display() {
+            let window_outer = size(outer.width, outer.height + px(open_rise));
+            let window_bounds = match cx.primary_display() {
                 Some(display) => {
                     let visible = display.visible_bounds();
-                    let target = point(
+                    let origin = point(
                         visible.origin.x + visible.size.width - outer.width - px(SCREEN_MARGIN),
                         visible.origin.y + visible.size.height - outer.height - px(SCREEN_MARGIN),
                     );
-                    let start = point(target.x, target.y + px(open_rise));
-                    (
-                        WindowBounds::Windowed(Bounds {
-                            origin: start,
-                            size: outer,
-                        }),
-                        Some(target),
-                    )
+                    WindowBounds::Windowed(Bounds {
+                        origin,
+                        size: window_outer,
+                    })
                 }
-                None => (WindowBounds::centered(None, outer, cx), None),
+                None => WindowBounds::centered(None, window_outer, cx),
             };
 
             let options = WindowOptions {
@@ -1061,7 +990,8 @@ fn main() {
                         preset,
                         appearance,
                         initial_battery,
-                        target_origin,
+                        open_rise,
+                        card_height,
                     )
                 })
             })
