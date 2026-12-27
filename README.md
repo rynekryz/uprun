@@ -1,0 +1,118 @@
+<div align="center">
+<h1>UpRun</h1>
+<p>Uptime and battery, always a glance away.</p>
+<p>A tiny Windows widget with live uptime, battery health and charging info, wrapped in Material 3 Expressive.</p>
+</div>
+<p align="center">
+  <a href="https://github.com/rynekryz/uprun/stargazers"><img src="assets/badges/stars.svg" alt="GitHub stars" height="30"/></a>
+  <a href="https://github.com/rynekryz/uprun/tags"><img src="assets/badges/release.svg" alt="Latest release" height="30"/></a>
+  <a href="LICENSE"><img src="assets/badges/licencegplv3.svg" alt="Licence GPLv3"/></a>
+  <img src="assets/badges/rust.svg" alt="Rust"/>
+</p>
+
+<p align="center">
+  <a href="https://github.com/rynekryz/uprun/releases"><img src="assets/badges/getgithub.svg" alt="Get it on GitHub" height="56"/></a>
+</p>
+
+---
+
+## Screenshots
+
+<div align="center">
+<img src="Screenshots/143345.png" width="376" alt="UpRun showing uptime, battery and palette"/>
+</div>
+
+---
+
+## Features
+
+- Live uptime with days, hours, minutes and seconds, zeroes included from the start
+- Rolling digits on every tick, iOS clock style
+- Nine Material 3 Expressive palettes, all generated from one seed
+- Click a palette to switch, click it again to flip between light and dark, over and over
+- Battery percent, health, charging state, and time to full or remaining
+- Wavy progress bar while charging, straight when on battery
+- Battery info straight from Windows SetupAPI, with `GetSystemPowerStatus` as a fallback
+- Compact floating card with rounded corners and a soft shadow
+- Drag it by the header or the uptime, close it with the X or Esc
+- Remembers your last palette and light/dark mode between launches
+- Google Sans Flex included, no font install needed
+- Native GPUI window, no Electron and no browser underneath
+- Single standalone exe with the C runtime linked in, no installer
+- etc.
+
+---
+
+## Technical Stack
+
+- **UI:** GPUI and gpui-material 0.7.1 (Material 3 Expressive)
+- **Language:** Rust
+- **Windows APIs:** SetupAPI battery IOCTLs, `GetSystemPowerStatus` and `GetTickCount64`
+- **Font:** Google Sans Flex
+- **Build:** Cargo, with cargo-xwin for cross-compiling and bundled D3D11 shaders
+
+---
+
+## Building
+
+You'll need Rust 1.85 or newer. Release builds target Windows 10 and 11.
+
+On Windows with the MSVC toolchain and Windows SDK:
+
+```bash
+git clone https://github.com/rynekryz/uprun.git
+cd uprun
+cargo build --release --target x86_64-pc-windows-msvc
+```
+
+The exe lands in `target/x86_64-pc-windows-msvc/release/uprun.exe`.
+
+To cross-compile from Linux, install `cargo-xwin` and LLVM, then point the build at the bundled shaders:
+
+```bash
+rustup target add x86_64-pc-windows-msvc
+cargo install cargo-xwin
+GPUI_SHADERS_DIR="$PWD/shaders" cargo xwin build --release --target x86_64-pc-windows-msvc
+```
+
+The static C runtime is set in `.cargo/config.toml`, so the exe doesn't need a Visual C++ redistributable.
+
+---
+
+## Project Structure
+
+```
+UpRun/
+├── .cargo/
+├── assets/
+│   └── badges/
+├── Screenshots/
+├── shaders/
+├── src/
+│   ├── main.rs
+│   └── sys.rs
+├── Cargo.toml
+├── Cargo.lock
+├── LICENSE
+└── README.md
+```
+
+---
+
+## Credits
+
+Icons and shapes come from Material Symbols and Material 3 Expressive via [gpui-material](https://github.com/wangdiandao/gpui-material). Google Sans Flex is included under the SIL Open Font License 1.1, see [assets/OFL-GoogleSansFlex.txt](assets/OFL-GoogleSansFlex.txt).
+
+---
+
+## License
+
+Licensed under GPL-3.0. See [LICENSE](LICENSE).
+
+<div align="center">
+<strong>Made with ♥︎ by Ryne</strong>
+</div>
+<div align="center">
+  <a href="https://discord.gg/YKhWXXhKmC"><img src="assets/badges/discord.svg" alt="Discord"/></a>
+  <a href="https://tiktok.com/@rynekryz"><img src="assets/badges/tiktok.svg" alt="TikTok"/></a>
+</div>

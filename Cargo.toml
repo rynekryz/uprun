@@ -1,0 +1,19 @@
+[package]
+name = "uprun"
+version = "1.0.0"
+edition = "2024"
+
+[dependencies]
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", default-features = false }
+gpui-material = { version = "=0.7.1", default-features = false, features = ["display", "actions", "surfaces", "feedback", "dynamic-color"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Power", "Win32_System_SystemInformation", "Win32_System_IO", "Win32_Storage_FileSystem", "Win32_Devices_DeviceAndDriverInstallation", "Win32_System_LibraryLoader"] }
