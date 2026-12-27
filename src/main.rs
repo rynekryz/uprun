@@ -38,6 +38,7 @@ const TRACK_OPACITY: f32 = 0.18;
 
 const ICON_BATTERY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4z"/></svg>"#;
 const ICON_CHARGING: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4zM11 20v-5.5H9L13 7v5.5h2L11 20z"/></svg>"#;
+const ICON_UPRUN: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="196 196 632 632" width="24" height="24"><circle cx="512" cy="512" r="270" fill="none" stroke="#626166" stroke-width="64"/><path d="M512 242 A270 270 0 1 1 278 377" fill="none" stroke="#b8b9bd" stroke-width="64" stroke-linecap="round"/><g fill="none" stroke="#e4e4e6" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"><path d="M512 630 V404"/><path d="M426 490 L512 404 L598 490"/></g></svg>"##;
 
 struct Preset {
     key: &'static str,
@@ -736,7 +737,7 @@ impl Render for UpRunApp {
                             .container_role(ColorRole::PrimaryContainer)
                             .content_role(ColorRole::OnPrimaryContainer)
                             .child(
-                                Icon::svg_data(ICON_CHARGING)
+                                Icon::svg_data(ICON_UPRUN)
                                     .size(px(24.))
                                     .inherit_color(),
                             ),
