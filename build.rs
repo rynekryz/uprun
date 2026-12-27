@@ -9,9 +9,22 @@ fn main() {
     }
 
     println!("cargo:rerun-if-changed=uprun-icon.ico");
+    println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION");
 
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let version = env::var("CARGO_PKG_VERSION").unwrap();
+    let mut parts = version.split('.').map(|part| {
+        part.split('-')
+            .next()
+            .unwrap_or("0")
+            .parse::<u32>()
+            .unwrap_or(0)
+    });
+    let major = parts.next().unwrap_or(0);
+    let minor = parts.next().unwrap_or(0);
+    let patch = parts.next().unwrap_or(0);
+    let file_version = format!("{major},{minor},{patch},0");
     let icon = manifest
         .join("uprun-icon.ico")
         .display()
@@ -19,7 +32,39 @@ fn main() {
         .replace('\\', "\\\\");
     let script = out.join("uprun.rc");
     let resource = out.join("uprun.res");
-    fs::write(&script, format!("1 ICON \"{}\"\n", icon)).unwrap();
+    let script_text = format!(
+        r#"1 ICON "{icon}"
+1 VERSIONINFO
+FILEVERSION {file_version}
+PRODUCTVERSION {file_version}
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Ryne"
+            VALUE "FileDescription", "UpRun"
+            VALUE "FileVersion", "{version}"
+            VALUE "InternalName", "uprun"
+            VALUE "LegalCopyright", "Copyright (c) 2026 Ryne"
+            VALUE "OriginalFilename", "UpRun.exe"
+            VALUE "ProductName", "UpRun"
+            VALUE "ProductVersion", "{version}"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
+"#
+    );
+    fs::write(&script, script_text).unwrap();
 
     let compiler = env::var("RC").unwrap_or_else(|_| {
         if env::var("HOST").unwrap_or_default().contains("windows") {

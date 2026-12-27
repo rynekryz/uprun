@@ -18,6 +18,12 @@ pub struct BatteryInfo {
     pub remaining: Option<Duration>,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemUsage {
+    pub cpu_percent: Option<u8>,
+    pub memory_percent: Option<u8>,
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
@@ -29,7 +35,7 @@ mod imp {
         SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
     };
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE,
+        CloseHandle, FILETIME, GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -42,7 +48,10 @@ mod imp {
         BatteryInformation, GetSystemPowerStatus, IOCTL_BATTERY_QUERY_INFORMATION,
         IOCTL_BATTERY_QUERY_STATUS, IOCTL_BATTERY_QUERY_TAG, SYSTEM_POWER_STATUS,
     };
-    use windows_sys::Win32::System::SystemInformation::GetTickCount64;
+    use windows_sys::Win32::System::SystemInformation::{
+        GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+    };
+    use windows_sys::Win32::System::Threading::GetSystemTimes;
 
     struct DeviceBattery {
         info: BATTERY_INFORMATION,
@@ -52,6 +61,59 @@ mod imp {
 
     pub fn uptime() -> Duration {
         Duration::from_millis(unsafe { GetTickCount64() })
+    }
+
+    pub struct SystemSampler {
+        last_cpu: Option<(u64, u64, u64)>,
+    }
+
+    impl SystemSampler {
+        pub fn new() -> Self {
+            Self { last_cpu: None }
+        }
+
+        pub fn sample(&mut self) -> SystemUsage {
+            SystemUsage {
+                cpu_percent: self.cpu_percent(),
+                memory_percent: memory_percent(),
+            }
+        }
+
+        fn cpu_percent(&mut self) -> Option<u8> {
+            let mut idle = FILETIME::default();
+            let mut kernel = FILETIME::default();
+            let mut user = FILETIME::default();
+            if unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } == 0 {
+                return None;
+            }
+            let snapshot = (filetime(idle), filetime(kernel), filetime(user));
+            let previous = self.last_cpu.replace(snapshot)?;
+            let idle = snapshot.0.checked_sub(previous.0)?;
+            let kernel = snapshot.1.checked_sub(previous.1)?;
+            let user = snapshot.2.checked_sub(previous.2)?;
+            let total = kernel.checked_add(user)?;
+            if total == 0 {
+                return None;
+            }
+            let busy = total.saturating_sub(idle);
+            Some(((busy as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u8)
+        }
+    }
+
+    fn filetime(value: FILETIME) -> u64 {
+        (u64::from(value.dwHighDateTime) << 32) | u64::from(value.dwLowDateTime)
+    }
+
+    fn memory_percent() -> Option<u8> {
+        let mut status = MEMORYSTATUSEX {
+            dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 || status.ullTotalPhys == 0 {
+            return None;
+        }
+        let used = status.ullTotalPhys.saturating_sub(status.ullAvailPhys);
+        Some(((used as f64 / status.ullTotalPhys as f64) * 100.0).round().clamp(0.0, 100.0) as u8)
     }
 
     fn sane_duration(seconds: f64) -> Option<Duration> {
@@ -401,6 +463,70 @@ mod imp {
     pub fn battery() -> Option<BatteryInfo> {
         None
     }
+
+    pub struct SystemSampler {
+        last_cpu: Option<(u64, u64)>,
+    }
+
+    impl SystemSampler {
+        pub fn new() -> Self {
+            Self { last_cpu: None }
+        }
+
+        pub fn sample(&mut self) -> SystemUsage {
+            SystemUsage {
+                cpu_percent: self.cpu_percent(),
+                memory_percent: memory_percent(),
+            }
+        }
+
+        fn cpu_percent(&mut self) -> Option<u8> {
+            let text = std::fs::read_to_string("/proc/stat").ok()?;
+            let line = text.lines().next()?.strip_prefix("cpu ")?.trim();
+            let values: Vec<u64> = line
+                .split_whitespace()
+                .take(8)
+                .filter_map(|value| value.parse().ok())
+                .collect();
+            if values.len() < 4 {
+                return None;
+            }
+            let idle = values[3] + values.get(4).copied().unwrap_or(0);
+            let total: u64 = values.iter().sum();
+            let previous = self.last_cpu.replace((idle, total))?;
+            let idle = idle.checked_sub(previous.0)?;
+            let total = total.checked_sub(previous.1)?;
+            if total == 0 {
+                return None;
+            }
+            let busy = total.saturating_sub(idle);
+            Some(((busy as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u8)
+        }
+    }
+
+    fn memory_percent() -> Option<u8> {
+        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+        let mut total = None;
+        let mut available = None;
+        for line in text.lines() {
+            let mut fields = line.split_whitespace();
+            let Some(key) = fields.next() else {
+                continue;
+            };
+            match key {
+                "MemTotal:" => total = fields.next()?.parse::<u64>().ok(),
+                "MemAvailable:" => available = fields.next()?.parse::<u64>().ok(),
+                _ => {}
+            }
+        }
+        let total = total?;
+        let available = available?;
+        if total == 0 {
+            return None;
+        }
+        let used = total.saturating_sub(available);
+        Some(((used as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u8)
+    }
 }
 
-pub use imp::{battery, uptime};
+pub use imp::{SystemSampler, battery, uptime};

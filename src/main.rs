@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, AppContext, Bounds, Context, FocusHandle, FontFeatures,
-    FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels,
+    FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point,
     QuitMode, Render, Styled, TaskExt, TitlebarOptions, Window, WindowBackgroundAppearance,
     WindowBounds, WindowControlArea, WindowKind, WindowOptions, div, point, px, size,
 };
@@ -23,15 +23,18 @@ use gpui_material::{
     ProgressStroke, Surface, SurfaceBorder, Text, current_material_theme, set_material_theme,
 };
 
-use sys::{BatteryInfo, BatteryState};
+use sys::{BatteryInfo, BatteryState, SystemSampler, SystemUsage};
 
 const CARD_WIDTH: f32 = 344.0;
-const CARD_BATTERY_HEIGHT: f32 = 376.0;
-const CARD_PLAIN_HEIGHT: f32 = 236.0;
+const CARD_BATTERY_HEIGHT: f32 = 480.0;
+const CARD_PLAIN_HEIGHT: f32 = 340.0;
 const SHADOW_MARGIN: f32 = 16.0;
 const SCREEN_MARGIN: f32 = 20.0;
+const OPEN_RISE: f32 = 72.0;
 const ROLL_DURATION_MS: u64 = 320;
 const BASELINE_LIFT: f32 = 3.0;
+#[cfg(windows)]
+const OPEN_DURATION_MS: u64 = 460;
 
 const ICON_BATTERY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4z"/></svg>"#;
 const ICON_CHARGING: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4zM11 20v-5.5H9L13 7v5.5h2L11 20z"/></svg>"#;
@@ -44,7 +47,7 @@ struct Preset {
 }
 
 const PRESETS: [Preset; 9] = [
-    Preset { key: "default", name: "Default", seed: 0x585C60, mono: true },
+    Preset { key: "default", name: "The Void", seed: 0x585C60, mono: true },
     Preset { key: "strawberry", name: "Strawberry Cupcake", seed: 0xF0B6C1, mono: false },
     Preset { key: "tomato", name: "Tomato Jelly", seed: 0xDC463C, mono: false },
     Preset { key: "honey", name: "Honey Amber", seed: 0xF0B43C, mono: false },
@@ -325,6 +328,52 @@ fn render_segment(
         )
 }
 
+fn percent_text(value: Option<u8>) -> String {
+    value
+        .map(|value| format!("{value}%"))
+        .unwrap_or_else(|| "--".to_string())
+}
+
+fn usage_metric(id: &'static str, label: &'static str, value: Option<u8>) -> gpui::Div {
+    let level = f32::from(value.unwrap_or(0)) / 100.0;
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    Text::new(label)
+                        .role(TypeRole::LabelMedium)
+                        .color(ColorRole::OnSurfaceVariant),
+                )
+                .child(
+                    Text::new(percent_text(value))
+                        .role(TypeRole::TitleMedium)
+                        .emphasized(true)
+                        .color(ColorRole::Primary),
+                ),
+        )
+        .child(
+            LinearProgress::new(id, label)
+                .shape(ProgressShape::Straight)
+                .value(level)
+                .active_stroke(ProgressStroke {
+                    width: Some(px(5.)),
+                    ..Default::default()
+                })
+                .track_stroke(ProgressStroke {
+                    width: Some(px(5.)),
+                    ..Default::default()
+                })
+                .stop_size(px(0.)),
+        )
+}
+
 fn battery_title(state: BatteryState) -> &'static str {
     match state {
         BatteryState::Charging => "Charging",
@@ -342,6 +391,8 @@ struct UpRunApp {
     swatches: Vec<Swatch>,
     digits: UptimeDigits,
     battery: Option<BatteryInfo>,
+    usage: SystemUsage,
+    sampler: SystemSampler,
     charging_since: Option<Instant>,
     ticks: u32,
 }
@@ -353,9 +404,21 @@ impl UpRunApp {
         preset: usize,
         appearance: Appearance,
         battery: Option<BatteryInfo>,
+        target_origin: Option<Point<Pixels>>,
     ) -> Self {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
+        #[cfg(windows)]
+        {
+            fix_window_frame(window);
+            if let Some(target) = target_origin {
+                slide_window_in(window, target, cx);
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = target_origin;
+        let mut sampler = SystemSampler::new();
+        let usage = sampler.sample();
         let charging_since = battery
             .filter(|b| b.state == BatteryState::Charging)
             .map(|_| Instant::now());
@@ -366,6 +429,7 @@ impl UpRunApp {
                     .await;
                 let Ok(()) = this.update(cx, |app, cx| {
                     app.digits.update(sys::uptime());
+                    app.usage = app.sampler.sample();
                     app.ticks = app.ticks.wrapping_add(1);
                     if app.ticks % 3 == 0 {
                         app.refresh_battery();
@@ -386,6 +450,8 @@ impl UpRunApp {
                 .collect(),
             digits: UptimeDigits::new(sys::uptime()),
             battery,
+            usage,
+            sampler,
             charging_since,
             ticks: 0,
         }
@@ -417,6 +483,36 @@ impl UpRunApp {
         save_config(self.preset, self.appearance);
         set_material_theme(theme_for(self.preset, self.appearance), cx);
         cx.notify();
+    }
+
+    fn render_usage(&self) -> Surface {
+        Surface::new(ColorRole::SurfaceContainerHigh)
+            .shape(CornerShape::uniform(24.))
+            .w_full()
+            .p(px(14.))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(
+                Text::new("SYSTEM")
+                    .role(TypeRole::LabelMedium)
+                    .color(ColorRole::OnSurfaceVariant),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(16.))
+                    .child(usage_metric(
+                        "cpu-usage",
+                        "CPU",
+                        self.usage.cpu_percent,
+                    ))
+                    .child(usage_metric(
+                        "memory-usage",
+                        "RAM",
+                        self.usage.memory_percent,
+                    )),
+            )
     }
 
     fn render_battery(&self, battery: BatteryInfo) -> Surface {
@@ -596,7 +692,13 @@ impl Render for UpRunApp {
                             .color(ColorRole::OnSurface),
                     ),
             )
-            .child(div().flex_1())
+            .child(
+                div()
+                    .id("uprun-drag-space")
+                    .flex_1()
+                    .h(px(44.))
+                    .window_control_area(WindowControlArea::Drag),
+            )
             .child(
                 IconButton::standard(
                     "close",
@@ -662,6 +764,7 @@ impl Render for UpRunApp {
             .child(seconds_segment);
         let uptime_block = div()
             .id("uprun-uptime")
+            .w_full()
             .flex()
             .flex_col()
             .gap(px(2.))
@@ -673,64 +776,64 @@ impl Render for UpRunApp {
             )
             .child(uptime_row);
 
+        let palette_header = div()
+            .id("uprun-palette-drag")
+            .flex()
+            .items_center()
+            .justify_between()
+            .window_control_area(WindowControlArea::Drag)
+            .child(
+                Text::new("PALETTE")
+                    .role(TypeRole::LabelMedium)
+                    .color(ColorRole::OnSurfaceVariant),
+            )
+            .child(
+                Text::new(PRESETS[self.preset].name)
+                    .role(TypeRole::LabelMedium)
+                    .color(ColorRole::OnSurfaceVariant),
+            );
+        let palette_swatches = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .children(PRESETS.iter().enumerate().map(|(index, preset)| {
+                let selected = index == self.preset;
+                let swatch = self.swatches[index];
+                let entity = entity.clone();
+                let mut button = Surface::clickable(
+                    preset.key,
+                    preset.name,
+                    ColorRole::Primary,
+                )
+                .shape(CornerShape::Full)
+                .container_color(swatch.primary)
+                .content_color(swatch.on_primary)
+                .size(px(28.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .on_activate(move |_window, cx| {
+                    let _ = entity.update(cx, |app, cx| app.select_preset(index, cx));
+                });
+                if selected {
+                    button = button.border(SurfaceBorder {
+                        width: px(2.),
+                        color: on_surface,
+                    });
+                    button = button.child(
+                        Icon::new(IconName::Check)
+                            .size(px(16.))
+                            .color_override(swatch.on_primary),
+                    );
+                }
+                button
+            }));
         let palette = div()
             .flex()
             .flex_col()
             .gap(px(6.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        Text::new("PALETTE")
-                            .role(TypeRole::LabelMedium)
-                            .color(ColorRole::OnSurfaceVariant),
-                    )
-                    .child(
-                        Text::new(PRESETS[self.preset].name)
-                            .role(TypeRole::LabelMedium)
-                            .color(ColorRole::OnSurfaceVariant),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .children(PRESETS.iter().enumerate().map(|(index, preset)| {
-                        let selected = index == self.preset;
-                        let swatch = self.swatches[index];
-                        let entity = entity.clone();
-                        let mut button = Surface::clickable(
-                            preset.key,
-                            preset.name,
-                            ColorRole::Primary,
-                        )
-                        .shape(CornerShape::Full)
-                        .container_color(swatch.primary)
-                        .content_color(swatch.on_primary)
-                        .size(px(28.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .on_activate(move |_window, cx| {
-                            let _ = entity.update(cx, |app, cx| app.select_preset(index, cx));
-                        });
-                        if selected {
-                            button = button.border(SurfaceBorder {
-                                width: px(2.),
-                                color: on_surface,
-                            });
-                            button = button.child(
-                                Icon::new(IconName::Check)
-                                    .size(px(16.))
-                                    .color_override(swatch.on_primary),
-                            );
-                        }
-                        button
-                    })),
-            );
+            .child(palette_header)
+            .child(palette_swatches);
 
         let card = Surface::new(ColorRole::SurfaceContainer)
             .shape(CornerShape::uniform(32.))
@@ -747,7 +850,20 @@ impl Render for UpRunApp {
             .gap(px(14.))
             .child(header)
             .child(uptime_block)
-            .children(self.battery.map(|battery| self.render_battery(battery)))
+            .children(self.battery.map(|battery| {
+                div()
+                    .id("uprun-battery-drag")
+                    .w_full()
+                    .window_control_area(WindowControlArea::Drag)
+                    .child(self.render_battery(battery))
+            }))
+            .child(
+                div()
+                    .id("uprun-system-drag")
+                    .w_full()
+                    .window_control_area(WindowControlArea::Drag)
+                    .child(self.render_usage()),
+            )
             .child(palette);
 
         div()
@@ -767,6 +883,112 @@ impl Render for UpRunApp {
             .justify_center()
             .child(card)
     }
+}
+
+#[cfg(windows)]
+fn window_hwnd(window: &Window) -> Option<windows_sys::Win32::Foundation::HWND> {
+    use raw_window_handle::RawWindowHandle;
+    let handle = raw_window_handle::HasWindowHandle::window_handle(window).ok()?;
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return None;
+    };
+    Some(handle.hwnd.get() as windows_sys::Win32::Foundation::HWND)
+}
+
+#[cfg(windows)]
+fn fix_window_frame(window: &Window) {
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMNCRP_DISABLED, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_NCRENDERING_POLICY,
+        DwmSetWindowAttribute,
+    };
+    use windows_sys::Win32::System::SystemInformation::{GetVersionExW, OSVERSIONINFOW};
+    let Some(hwnd) = window_hwnd(window) else {
+        return;
+    };
+    let color = DWMWA_COLOR_NONE;
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            (&raw const color).cast(),
+            std::mem::size_of_val(&color) as u32,
+        );
+    }
+    let mut version = OSVERSIONINFOW {
+        dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
+        ..Default::default()
+    };
+    let build = if unsafe { GetVersionExW(&mut version) } != 0 {
+        version.dwBuildNumber
+    } else {
+        0
+    };
+    if build < 22000 {
+        let policy = DWMNCRP_DISABLED;
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_NCRENDERING_POLICY as u32,
+                (&raw const policy).cast(),
+                std::mem::size_of_val(&policy) as u32,
+            );
+        }
+    }
+}
+
+#[cfg(windows)]
+fn slide_window_in(window: &Window, target_origin: Point<Pixels>, cx: &mut Context<UpRunApp>) {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+    };
+    let Some(hwnd) = window_hwnd(window) else {
+        return;
+    };
+    let mut rect = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+        return;
+    }
+    let start_origin = window.bounds().origin;
+    let scale = window.scale_factor();
+    let target_x = rect.left
+        + ((target_origin.x - start_origin.x).as_f32() * scale).round() as i32;
+    let target_y = rect.top
+        + ((target_origin.y - start_origin.y).as_f32() * scale).round() as i32;
+    let start_x = rect.left;
+    let start_y = rect.top;
+    if target_x == start_x && target_y == start_y {
+        return;
+    }
+    let hwnd = hwnd as isize;
+    cx.spawn(async move |_this, cx| {
+        let started = Instant::now();
+        loop {
+            let progress =
+                (started.elapsed().as_secs_f32() * 1000.0 / OPEN_DURATION_MS as f32).min(1.0);
+            let eased = 1.0 - (1.0 - progress).powi(5);
+            let x = start_x + ((target_x - start_x) as f32 * eased).round() as i32;
+            let y = start_y + ((target_y - start_y) as f32 * eased).round() as i32;
+            unsafe {
+                SetWindowPos(
+                    hwnd as windows_sys::Win32::Foundation::HWND,
+                    std::ptr::null_mut(),
+                    x,
+                    y,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                );
+            }
+            if progress >= 1.0 {
+                break;
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(16))
+                .await;
+        }
+    })
+    .detach();
 }
 
 fn main() {
@@ -790,16 +1012,28 @@ fn main() {
                 px(CARD_WIDTH + SHADOW_MARGIN * 2.0),
                 px(card_height + SHADOW_MARGIN * 2.0),
             );
-            let window_bounds = match cx.primary_display() {
+            let open_rise = if cfg!(windows) && !cx.reduce_motion() {
+                OPEN_RISE
+            } else {
+                0.0
+            };
+            let (window_bounds, target_origin) = match cx.primary_display() {
                 Some(display) => {
                     let visible = display.visible_bounds();
-                    let origin = point(
+                    let target = point(
                         visible.origin.x + visible.size.width - outer.width - px(SCREEN_MARGIN),
                         visible.origin.y + visible.size.height - outer.height - px(SCREEN_MARGIN),
                     );
-                    WindowBounds::Windowed(Bounds { origin, size: outer })
+                    let start = point(target.x, target.y + px(open_rise));
+                    (
+                        WindowBounds::Windowed(Bounds {
+                            origin: start,
+                            size: outer,
+                        }),
+                        Some(target),
+                    )
                 }
-                None => WindowBounds::centered(None, outer, cx),
+                None => (WindowBounds::centered(None, outer, cx), None),
             };
 
             let options = WindowOptions {
@@ -820,7 +1054,16 @@ fn main() {
             };
 
             MaterialRoot::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| UpRunApp::new(window, cx, preset, appearance, initial_battery))
+                cx.new(|cx| {
+                    UpRunApp::new(
+                        window,
+                        cx,
+                        preset,
+                        appearance,
+                        initial_battery,
+                        target_origin,
+                    )
+                })
             })
             .detach_and_log_err(cx);
         });

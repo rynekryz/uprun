@@ -1,8 +1,8 @@
 <div align="center">
 <img src="uprun-icon.png" width="160" height="160" style="display: block; margin: 0 auto"/>
 <h1>UpRun</h1>
-<p>Uptime and battery, always a glance away.</p>
-<p>A tiny Windows widget with live uptime, battery health and charging info, wrapped in Material 3 Expressive.</p>
+<p>Uptime, battery, CPU and RAM, always a glance away.</p>
+<p>A tiny Windows widget with live uptime, battery health, CPU and RAM usage, wrapped in Material 3 Expressive.</p>
 </div>
 <p align="center">
   <a href="https://github.com/rynekryz/uprun/stargazers"><img src="assets/badges/stars.svg" alt="GitHub stars" height="30"/></a>
@@ -28,14 +28,16 @@
 ## Features
 
 - Live uptime with days, hours, minutes and seconds, zeroes included from the start
-- Rolling digits on every tick, iOS clock style
+- Rolling digits on every tick, clock style
 - Nine Material 3 Expressive palettes, all generated from one seed
 - Click a palette to switch, click it again to flip between light and dark, over and over
 - Battery percent, health, charging state, and time to full or remaining
 - Wavy progress bar while charging, straight when on battery
 - Battery info straight from Windows SetupAPI, with `GetSystemPowerStatus` as a fallback
+- Live CPU and RAM usage with clean little progress bars
+- Fluid bottom-up slide-in when it opens
 - Compact floating card with rounded corners and a soft shadow
-- Drag it by the header or the uptime, close it with the X or Esc
+- Drag it anywhere on the card, close it with the X or Esc
 - Remembers your last palette and light/dark mode between launches
 - Google Sans Flex included, no font install needed
 - Native GPUI window, no Electron and no browser underneath
@@ -48,7 +50,7 @@
 
 - **UI:** GPUI and gpui-material 0.7.1 (Material 3 Expressive)
 - **Language:** Rust
-- **Windows APIs:** SetupAPI battery IOCTLs, `GetSystemPowerStatus` and `GetTickCount64`
+- **Windows APIs:** SetupAPI battery IOCTLs, `GetSystemPowerStatus`, `GetSystemTimes`, `GlobalMemoryStatusEx` and `GetTickCount64`
 - **Font:** Google Sans Flex
 - **Build:** Cargo, with cargo-xwin for cross-compiling and bundled D3D11 shaders
 
@@ -78,7 +80,7 @@ GPUI_SHADERS_DIR="$PWD/shaders" cargo xwin build --release --target x86_64-pc-wi
 GPUI_SHADERS_DIR="$PWD/shaders" cargo xwin build --release --target aarch64-pc-windows-msvc
 ```
 
-The static C runtime is set for both targets in `.cargo/config.toml`, so the exe doesn't need a Visual C++ redistributable. The app icon is embedded from `uprun-icon.ico` by `build.rs`, using `rc.exe` on Windows or `llvm-rc` from LLVM when cross-compiling.
+The static C runtime is set for both targets in `.cargo/config.toml`, so the exe doesn't need a Visual C++ redistributable. `build.rs` embeds the app icon and Windows version metadata, using `rc.exe` on Windows or `llvm-rc` from LLVM when cross-compiling.
 
 ---
 
