@@ -1,4 +1,5 @@
 <div align="center">
+<img src="uprun-icon.png" width="160" height="160" style="display: block; margin: 0 auto"/>
 <h1>UpRun</h1>
 <p>Uptime and battery, always a glance away.</p>
 <p>A tiny Windows widget with live uptime, battery health and charging info, wrapped in Material 3 Expressive.</p>
@@ -55,7 +56,7 @@
 
 ## Building
 
-You'll need Rust 1.85 or newer. Release builds target Windows 10 and 11.
+You'll need Rust 1.85 or newer. Release builds target Windows 10 and 11 on x64 and ARM64.
 
 On Windows with the MSVC toolchain and Windows SDK:
 
@@ -63,19 +64,21 @@ On Windows with the MSVC toolchain and Windows SDK:
 git clone https://github.com/rynekryz/uprun.git
 cd uprun
 cargo build --release --target x86_64-pc-windows-msvc
+cargo build --release --target aarch64-pc-windows-msvc
 ```
 
-The exe lands in `target/x86_64-pc-windows-msvc/release/uprun.exe`.
+The exe lands in `target/<target>/release/uprun.exe`.
 
 To cross-compile from Linux, install `cargo-xwin` and LLVM, then point the build at the bundled shaders:
 
 ```bash
-rustup target add x86_64-pc-windows-msvc
+rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
 cargo install cargo-xwin
 GPUI_SHADERS_DIR="$PWD/shaders" cargo xwin build --release --target x86_64-pc-windows-msvc
+GPUI_SHADERS_DIR="$PWD/shaders" cargo xwin build --release --target aarch64-pc-windows-msvc
 ```
 
-The static C runtime is set in `.cargo/config.toml`, so the exe doesn't need a Visual C++ redistributable.
+The static C runtime is set for both targets in `.cargo/config.toml`, so the exe doesn't need a Visual C++ redistributable. The app icon is embedded from `uprun-icon.ico` by `build.rs`, using `rc.exe` on Windows or `llvm-rc` from LLVM when cross-compiling.
 
 ---
 
@@ -84,17 +87,24 @@ The static C runtime is set in `.cargo/config.toml`, so the exe doesn't need a V
 ```
 UpRun/
 ├── .cargo/
+│   └── config.toml
 ├── assets/
-│   └── badges/
+│   ├── badges/
+│   ├── GoogleSansFlex.ttf
+│   └── OFL-GoogleSansFlex.txt
 ├── Screenshots/
 ├── shaders/
 ├── src/
 │   ├── main.rs
 │   └── sys.rs
+├── build.rs
 ├── Cargo.toml
 ├── Cargo.lock
 ├── LICENSE
-└── README.md
+├── README.md
+├── uprun-icon.ico
+├── uprun-icon.png
+└── uprun-icon.svg
 ```
 
 ---
